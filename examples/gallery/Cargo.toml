@@ -1,0 +1,15 @@
+[package]
+name = "gallery"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Interactive component gallery and SF Symbols browser for gpui-macos"
+
+[dependencies]
+gpui.workspace = true
+gpui_platform.workspace = true
+gpui-macos.workspace = true
+
+[lints]
+workspace = true

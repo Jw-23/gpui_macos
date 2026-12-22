@@ -1,0 +1,15 @@
+[package]
+name = "gpui-macos-widgets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Foundational macOS-native GUI widgets built on GPUI and SF Symbols"
+
+[lints]
+workspace = true
+
+[dependencies]
+gpui.workspace = true
+gpui-macos-theme.workspace = true
+gpui-macos-symbols.workspace = true
+gpui-macos-core.workspace = true

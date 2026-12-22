@@ -1,0 +1,12 @@
+[package]
+name = "gpui-macos-theme"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Design tokens, semantic colors, typography, and ControlSize metrics for gpui-macos"
+
+[lints]
+workspace = true
+
+[dependencies]
+gpui.workspace = true

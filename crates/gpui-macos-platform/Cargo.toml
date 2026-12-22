@@ -1,0 +1,18 @@
+[package]
+name = "gpui-macos-platform"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "macOS AppKit/CoreGraphics platform bridge (appearance, accent color, native SF Symbol rasterization)"
+
+[lints]
+workspace = true
+
+[dependencies]
+gpui-macos-theme.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+objc2-foundation.workspace = true
+objc2-core-graphics.workspace = true
+objc2-app-kit.workspace = true

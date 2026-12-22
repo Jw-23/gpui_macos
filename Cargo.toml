@@ -1,0 +1,68 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/gpui-macos-theme",
+    "crates/gpui-macos-platform",
+    "crates/gpui-macos-symbols",
+    "crates/gpui-macos-core",
+    "crates/gpui-macos-widgets",
+    "crates/gpui-macos",
+    "examples/gallery",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0 OR MIT"
+
+[workspace.dependencies]
+gpui = "0.3.0"
+gpui_platform = { version = "0.3.0", features = ["font-kit", "runtime_shaders"] }
+image = { version = "0.25", default-features = false }
+parking_lot = "0.12"
+smallvec = { version = "1", features = ["const_new"] }
+
+# Internal crates
+gpui-macos-theme = { version = "0.1.0", path = "crates/gpui-macos-theme" }
+gpui-macos-platform = { version = "0.1.0", path = "crates/gpui-macos-platform" }
+gpui-macos-symbols = { version = "0.1.0", path = "crates/gpui-macos-symbols" }
+gpui-macos-core = { version = "0.1.0", path = "crates/gpui-macos-core" }
+gpui-macos-widgets = { version = "0.1.0", path = "crates/gpui-macos-widgets" }
+gpui-macos = { version = "0.1.0", path = "crates/gpui-macos" }
+
+# macOS AppKit / Foundation / CoreGraphics bindings
+objc2 = "0.6"
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "NSString",
+    "NSArray",
+    "NSGeometry",
+    "NSObject",
+    "NSUserDefaults",
+] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "CGContext",
+    "CGBitmapContext",
+    "CGColorSpace",
+    "CGImage",
+] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "NSApplication",
+    "NSAppearance",
+    "NSColor",
+    "NSColorSpace",
+    "NSGraphics",
+    "NSGraphicsContext",
+    "NSImage",
+    "NSFontDescriptor",
+    "objc2-core-graphics",
+] }
+
+[workspace.lints.rust]
+missing_docs = "warn"
+unsafe_op_in_unsafe_fn = "warn"
+
+[workspace.lints.clippy]
+all = "warn"

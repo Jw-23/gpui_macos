@@ -1,0 +1,17 @@
+[package]
+name = "gpui-macos"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Foundational macOS-native GUI component library built on GPUI"
+
+[lints]
+workspace = true
+
+[dependencies]
+gpui.workspace = true
+gpui-macos-theme.workspace = true
+gpui-macos-platform.workspace = true
+gpui-macos-symbols.workspace = true
+gpui-macos-core.workspace = true
+gpui-macos-widgets.workspace = true
