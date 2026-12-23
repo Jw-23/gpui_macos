@@ -1,14 +1,20 @@
 //! Real interactive macOS text inputs: [`TextInputState`], [`TextField`], [`PasswordField`],
 //! [`SearchField`], and [`TextArea`].
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use gpui::{
-    App, ClickEvent, Context, ElementId, Entity, FocusHandle, Focusable, InteractiveElement,
-    IntoElement, KeyDownEvent, ParentElement, RenderOnce, SharedString, StatefulInteractiveElement,
-    Styled, Window, div, px,
+    App, Bounds, ClickEvent, Context, ElementId, Entity, FocusHandle, Focusable,
+    InteractiveElement, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, ParentElement,
+    Pixels, RenderOnce, SharedString, StatefulInteractiveElement, Styled, TextRun, Window, canvas,
+    div, font, px,
 };
 use gpui_macos_core::{Disableable, Sizable};
 use gpui_macos_symbols::{Icon, SfSymbol, SymbolWeight};
 use gpui_macos_theme::{ActiveTheme, ControlSize};
+
+const TEXT_AREA_LINE_HEIGHT: f32 = 19.0;
 
 /// Mutable state backing [`TextField`], [`PasswordField`], [`SearchField`], [`TextArea`],
 /// and [`ComboBox`](crate::ComboBox).
@@ -18,6 +24,8 @@ pub struct TextInputState {
     /// Byte offset cursor position (always kept on a valid UTF-8 char boundary).
     cursor: usize,
     multiline: bool,
+    /// Last painted content bounds used for pointer-to-cursor hit-testing in [`TextArea`].
+    content_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
 }
 
 impl TextInputState {
@@ -30,6 +38,7 @@ impl TextInputState {
             text,
             cursor,
             multiline: false,
+            content_bounds: Rc::new(Cell::new(None)),
         }
     }
 
@@ -89,9 +98,52 @@ impl TextInputState {
         self.cursor = prev_char_boundary(&self.text, self.cursor);
     }
 
+    /// Returns the current cursor byte offset.
+    pub fn cursor(&self) -> usize {
+        self.cursor
+    }
+
+    /// Moves the cursor to `offset`, clamping to a valid UTF-8 character boundary.
+    pub fn set_cursor(&mut self, offset: usize, cx: &mut Context<Self>) {
+        let mut idx = offset.min(self.text.len());
+        while idx > 0 && !self.text.is_char_boundary(idx) {
+            idx -= 1;
+        }
+        if self.cursor != idx {
+            self.cursor = idx;
+            cx.notify();
+        }
+    }
+
     /// Moves the cursor one character right.
     pub fn move_right(&mut self) {
         self.cursor = next_char_boundary(&self.text, self.cursor);
+    }
+
+    /// Moves the cursor one line up in multi-line text, preserving column when possible.
+    pub fn move_up(&mut self) {
+        let lines = line_ranges(&self.text);
+        let cur_idx = line_index_for_cursor(&lines, self.cursor);
+        if cur_idx == 0 {
+            self.cursor = 0;
+            return;
+        }
+        let col = self.text[lines[cur_idx].0..self.cursor].chars().count();
+        let (prev_start, prev_end) = lines[cur_idx - 1];
+        self.cursor = byte_offset_for_col(&self.text[prev_start..prev_end], col) + prev_start;
+    }
+
+    /// Moves the cursor one line down in multi-line text, preserving column when possible.
+    pub fn move_down(&mut self) {
+        let lines = line_ranges(&self.text);
+        let cur_idx = line_index_for_cursor(&lines, self.cursor);
+        if cur_idx + 1 >= lines.len() {
+            self.cursor = self.text.len();
+            return;
+        }
+        let col = self.text[lines[cur_idx].0..self.cursor].chars().count();
+        let (next_start, next_end) = lines[cur_idx + 1];
+        self.cursor = byte_offset_for_col(&self.text[next_start..next_end], col) + next_start;
     }
 
     /// Handles a GPUI [`KeyDownEvent`].
@@ -106,6 +158,8 @@ impl TextInputState {
             "delete" => self.delete_forward(),
             "left" => self.move_left(),
             "right" => self.move_right(),
+            "up" if self.multiline => self.move_up(),
+            "down" if self.multiline => self.move_down(),
             "home" => self.cursor = 0,
             "end" => self.cursor = self.text.len(),
             "enter" => {
@@ -167,6 +221,36 @@ fn next_char_boundary(s: &str, idx: usize) -> usize {
         i += 1;
     }
     i
+}
+
+/// Returns `(byte_start, byte_end)` ranges for each `'\n'`-separated line (excluding `'\n'`).
+fn line_ranges(text: &str) -> Vec<(usize, usize)> {
+    let mut ranges = Vec::new();
+    let mut start = 0;
+    for (idx, b) in text.bytes().enumerate() {
+        if b == b'\n' {
+            ranges.push((start, idx));
+            start = idx + 1;
+        }
+    }
+    ranges.push((start, text.len()));
+    ranges
+}
+
+fn line_index_for_cursor(lines: &[(usize, usize)], cursor: usize) -> usize {
+    for (idx, &(start, end)) in lines.iter().enumerate() {
+        if cursor >= start && cursor <= end {
+            return idx;
+        }
+    }
+    lines.len().saturating_sub(1)
+}
+
+fn byte_offset_for_col(line: &str, target_col: usize) -> usize {
+    line.char_indices()
+        .nth(target_col)
+        .map(|(idx, _)| idx)
+        .unwrap_or(line.len())
 }
 
 fn render_text_with_caret(
@@ -619,21 +703,89 @@ impl RenderOnce for TextArea {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let colors = theme.colors;
+        let font_size = theme.typography.body;
+        let font_family = theme.typography.font_family.clone();
         let sr = self.state.read(cx);
         let focus_handle = sr.focus_handle();
         let is_focused = focus_handle.is_focused(window);
         let text = sr.text.clone();
+        let cursor = sr.cursor.min(text.len());
         let is_empty = text.is_empty();
+        let content_bounds_cell = sr.content_bounds.clone();
+        let bounds_for_canvas = content_bounds_cell.clone();
         let fh = focus_handle.clone();
-        let state_for_key = self.state;
+        let state_for_key = self.state.clone();
+        let state_for_mouse = self.state;
 
-        let display: SharedString = if is_empty {
-            self.placeholder
-        } else if is_focused {
-            format!("{}|", text).into()
+        let lines = line_ranges(&text);
+        let active_line_idx = line_index_for_cursor(&lines, cursor);
+
+        let mut lines_col = div()
+            .relative()
+            .flex()
+            .flex_col()
+            .w_full()
+            .min_h(px(TEXT_AREA_LINE_HEIGHT));
+
+        if is_empty {
+            let mut row = div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .h(px(TEXT_AREA_LINE_HEIGHT))
+                .w_full();
+            if is_focused {
+                row = row.child(
+                    div()
+                        .w(px(1.5))
+                        .h(px(15.0))
+                        .bg(colors.accent)
+                        .flex_shrink_0(),
+                );
+            }
+            lines_col = lines_col.child(row.child(div().text_color(colors.tertiary_label).child(self.placeholder)));
         } else {
-            text.into()
-        };
+            for (idx, &(start, end)) in lines.iter().enumerate() {
+                let line_str = &text[start..end];
+                let mut row = div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .h(px(TEXT_AREA_LINE_HEIGHT))
+                    .w_full()
+                    .text_color(colors.label)
+                    .whitespace_nowrap();
+
+                if is_focused && idx == active_line_idx {
+                    let local_cursor = cursor.saturating_sub(start).min(line_str.len());
+                    let (before, after) = line_str.split_at(local_cursor);
+                    row = row
+                        .child(before.to_owned())
+                        .child(
+                            div()
+                                .w(px(1.5))
+                                .h(px(15.0))
+                                .bg(colors.accent)
+                                .flex_shrink_0(),
+                        )
+                        .child(after.to_owned());
+                } else {
+                    row = row.child(line_str.to_owned());
+                }
+
+                lines_col = lines_col.child(row);
+            }
+        }
+
+        // Capture exact painted bounds of the inner text box for pixel-accurate click hit-testing.
+        let bounds_tracker = canvas(
+            move |bounds, _window, _cx| {
+                bounds_for_canvas.set(Some(bounds));
+            },
+            |_bounds, _state, _window, _cx| {},
+        )
+        .absolute()
+        .inset_0();
 
         div()
             .id(self.id)
@@ -648,19 +800,52 @@ impl RenderOnce for TextArea {
             } else {
                 colors.control_border
             })
-            .text_size(theme.typography.body)
-            .text_color(if is_empty {
-                colors.tertiary_label
-            } else {
-                colors.label
-            })
+            .text_size(font_size)
             .cursor_text()
             .track_focus(&focus_handle)
-            .on_click(move |_: &ClickEvent, window, cx| fh.focus(window, cx))
+            .on_mouse_down(MouseButton::Left, move |event: &MouseDownEvent, window, cx| {
+                fh.focus(window, cx);
+                let Some(bounds) = content_bounds_cell.get() else {
+                    return;
+                };
+                let local_x = (event.position.x - bounds.left()).max(px(0.0));
+                let local_y = (event.position.y - bounds.top()).max(px(0.0));
+
+                let current_text = state_for_mouse.read(cx).text.clone();
+                if current_text.is_empty() {
+                    state_for_mouse.update(cx, |s, cx| s.set_cursor(0, cx));
+                    return;
+                }
+
+                let cur_lines = line_ranges(&current_text);
+                let row_idx = ((f32::from(local_y) / TEXT_AREA_LINE_HEIGHT).floor() as usize)
+                    .min(cur_lines.len().saturating_sub(1));
+                let (line_start, line_end) = cur_lines[row_idx];
+                let line_text = SharedString::from(current_text[line_start..line_end].to_owned());
+
+                let col_byte = if line_text.is_empty() {
+                    0
+                } else {
+                    let run = TextRun {
+                        len: line_text.len(),
+                        font: font(font_family.clone()),
+                        color: colors.label,
+                        background_color: None,
+                        underline: None,
+                        strikethrough: None,
+                    };
+                    let shaped = window
+                        .text_system()
+                        .shape_line(line_text, font_size, &[run], None);
+                    shaped.closest_index_for_x(local_x)
+                };
+
+                state_for_mouse.update(cx, |s, cx| s.set_cursor(line_start + col_byte, cx));
+            })
             .on_key_down(move |event: &KeyDownEvent, _window, cx| {
                 state_for_key.update(cx, |s, cx| s.handle_key_down(event, cx));
             })
-            .child(display)
+            .child(lines_col.child(bounds_tracker))
     }
 }
 
@@ -700,5 +885,18 @@ mod tests {
         assert_eq!(prev_char_boundary(cjk, 3), 0);
         assert_eq!(next_char_boundary(cjk, 0), 3);
         assert_eq!(next_char_boundary(cjk, 3), 6);
+    }
+
+    #[test]
+    fn line_ranges_and_index_lookup_work() {
+        assert_eq!(line_ranges(""), vec![(0, 0)]);
+        let multi = "abc\nde\n\n你好";
+        let ranges = line_ranges(multi);
+        assert_eq!(ranges, vec![(0, 3), (4, 6), (7, 7), (8, multi.len())]);
+        assert_eq!(line_index_for_cursor(&ranges, 0), 0);
+        assert_eq!(line_index_for_cursor(&ranges, 3), 0);
+        assert_eq!(line_index_for_cursor(&ranges, 4), 1);
+        assert_eq!(line_index_for_cursor(&ranges, 7), 2);
+        assert_eq!(line_index_for_cursor(&ranges, multi.len()), 3);
     }
 }
