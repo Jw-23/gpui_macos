@@ -10,6 +10,10 @@ use gpui_macos_theme::ActiveTheme;
 
 type ClickHandler = Box<dyn Fn(&mut Window, &mut App) + 'static>;
 
+/// Default collapsed sidebar width wide enough to center the three macOS traffic lights
+/// (`14pt` left + `52pt` lights + `14pt` right = `80pt`) with zero divider or titlebar overlap.
+const COLLAPSED_SIDEBAR_WIDTH: f32 = 80.0;
+
 /// Single navigation item inside a [`SidebarSection`].
 #[derive(IntoElement)]
 pub struct SidebarItem {
@@ -75,8 +79,16 @@ impl SidebarItem {
     }
 }
 
-impl RenderOnce for SidebarItem {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+impl SidebarItem {
+    fn render_with_compact(
+        mut self,
+        force_compact: bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> impl IntoElement {
+        if force_compact {
+            self.compact = true;
+        }
         let theme = cx.theme();
         let colors = theme.colors;
         let is_active = window.is_window_active();
@@ -101,7 +113,7 @@ impl RenderOnce for SidebarItem {
             .flex_row()
             .items_center()
             .gap(px(8.0))
-            .h(px(28.0))
+            .h(if self.compact { px(32.0) } else { px(28.0) })
             .pl(px(10.0 + f32::from(self.indent) * 14.0))
             .pr(px(10.0))
             .rounded(px(7.0))
@@ -116,7 +128,7 @@ impl RenderOnce for SidebarItem {
         if let Some(symbol) = self.icon {
             row = row.child(
                 Icon::new(symbol)
-                    .point_size(px(14.0))
+                    .point_size(if self.compact { px(16.0) } else { px(14.0) })
                     .weight(if self.selected {
                         SymbolWeight::Semibold
                     } else {
@@ -156,6 +168,12 @@ impl RenderOnce for SidebarItem {
         }
 
         row
+    }
+}
+
+impl RenderOnce for SidebarItem {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        self.render_with_compact(false, window, cx)
     }
 }
 
@@ -219,11 +237,33 @@ impl SidebarSection {
     }
 }
 
-impl RenderOnce for SidebarSection {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+impl SidebarSection {
+    fn render_in_rail(
+        self,
+        rail: bool,
+        show_divider: bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> impl IntoElement {
         let colors = cx.theme().colors;
 
         let mut col = div().flex().flex_col().gap(px(2.0)).w_full();
+        if rail {
+            if show_divider {
+                col = col.child(
+                    div()
+                        .mx(px(12.0))
+                        .my(px(8.0))
+                        .h(px(1.0))
+                        .bg(colors.separator),
+                );
+            }
+            for item in self.items {
+                col = col.child(item.render_with_compact(true, window, cx));
+            }
+            return col;
+        }
+
         if let Some(title) = self.title {
             let mut header = div()
                 .id(ElementId::Name(format!("sb-sec-{}", title).into()))
@@ -262,10 +302,16 @@ impl RenderOnce for SidebarSection {
 
         if !self.collapsed {
             for item in self.items {
-                col = col.child(item);
+                col = col.child(item.render_with_compact(false, window, cx));
             }
         }
         col
+    }
+}
+
+impl RenderOnce for SidebarSection {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        self.render_in_rail(false, false, window, cx)
     }
 }
 
@@ -305,7 +351,7 @@ impl Sidebar {
         self
     }
 
-    /// Collapses the sidebar into a compact 54pt icon rail.
+    /// Collapses the sidebar into an 80pt icon rail that cleanly clears the macOS traffic lights.
     pub fn collapsed(mut self, collapsed: bool) -> Self {
         self.collapsed = collapsed;
         self
@@ -337,12 +383,12 @@ impl Default for Sidebar {
 }
 
 impl RenderOnce for Sidebar {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let colors = theme.colors;
         let spring_cfg = theme.motion.spring_gentle;
         let target_width = if self.collapsed {
-            54.0_f32
+            COLLAPSED_SIDEBAR_WIDTH
         } else {
             f32::from(self.width)
         };
@@ -352,8 +398,8 @@ impl RenderOnce for Sidebar {
             .flex()
             .flex_col()
             .size_full()
-            .pt(px(40.0)) // Clear native macOS traffic lights
-            .px(if self.collapsed { px(6.0) } else { px(10.0) })
+            .pt(px(44.0)) // Clear native macOS traffic lights comfortably
+            .px(if self.collapsed { px(12.0) } else { px(10.0) })
             .pb(px(12.0));
 
         if let Some(header) = self.header
@@ -363,8 +409,9 @@ impl RenderOnce for Sidebar {
         }
 
         let mut scroll_body = div().flex().flex_col().flex_1().min_h_0();
-        for section in self.sections {
-            scroll_body = scroll_body.child(section);
+        for (idx, section) in self.sections.into_iter().enumerate() {
+            scroll_body =
+                scroll_body.child(section.render_in_rail(self.collapsed, idx > 0, window, cx));
         }
         inner = inner.child(scroll_body);
 

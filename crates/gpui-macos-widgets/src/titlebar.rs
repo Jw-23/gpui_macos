@@ -1,8 +1,8 @@
 //! Unified macOS titlebar / toolbar header.
 
 use gpui::{
-    AnyElement, App, FontWeight, IntoElement, ParentElement, RenderOnce, SharedString, Styled,
-    Window, div, px,
+    AnyElement, App, FontWeight, IntoElement, ParentElement, Pixels, RenderOnce, SharedString,
+    Styled, Window, div, px,
 };
 use gpui_macos_theme::ActiveTheme;
 
@@ -11,6 +11,7 @@ use gpui_macos_theme::ActiveTheme;
 pub struct Titlebar {
     title: SharedString,
     subtitle: Option<SharedString>,
+    leading_inset: Pixels,
     trailing: Vec<AnyElement>,
 }
 
@@ -20,6 +21,7 @@ impl Titlebar {
         Self {
             title: title.into(),
             subtitle: None,
+            leading_inset: px(0.0),
             trailing: Vec::new(),
         }
     }
@@ -27,6 +29,13 @@ impl Titlebar {
     /// Adds a subtle secondary subtitle below the title.
     pub fn subtitle(mut self, subtitle: impl Into<SharedString>) -> Self {
         self.subtitle = Some(subtitle.into());
+        self
+    }
+
+    /// Adds extra left padding (e.g., `px(78.0)` when used in a window with no sidebar
+    /// so the title clears the native macOS traffic lights).
+    pub fn leading_inset(mut self, inset: impl Into<Pixels>) -> Self {
+        self.leading_inset = inset.into();
         self
     }
 
@@ -65,7 +74,8 @@ impl RenderOnce for Titlebar {
             .items_center()
             .justify_between()
             .h(px(52.0))
-            .px(px(20.0))
+            .pl(px(20.0) + self.leading_inset)
+            .pr(px(20.0))
             .bg(colors.toolbar_bg)
             .border_b_1()
             .border_color(colors.separator)
