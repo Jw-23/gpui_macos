@@ -299,6 +299,12 @@ impl Render for GalleryApp {
 fn main() {
     application().run(|cx: &mut App| {
         gpui_macos::init(cx);
+        cx.on_window_closed(|cx, _window_id| {
+            if cx.windows().is_empty() {
+                cx.quit();
+            }
+        })
+        .detach();
         let bounds = Bounds::centered(None, size(px(1140.0), px(760.0)), cx);
         cx.open_window(
             WindowOptions {

@@ -150,6 +150,9 @@ impl SidebarItem {
                         FontWeight::NORMAL
                     })
                     .text_color(fg)
+                    .whitespace_nowrap()
+                    .overflow_hidden()
+                    .text_ellipsis()
                     .child(self.label),
             );
 
@@ -277,6 +280,8 @@ impl SidebarSection {
                 .text_size(px(11.0))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(colors.secondary_label)
+                .whitespace_nowrap()
+                .overflow_hidden()
                 .child(title);
 
             if self.collapsible {
@@ -394,10 +399,18 @@ impl RenderOnce for Sidebar {
         };
         let spring_id = ElementId::Name(format!("{:?}-width-spring", self.id).into());
 
+        let inner_width = if self.collapsed {
+            px(COLLAPSED_SIDEBAR_WIDTH)
+        } else {
+            self.width
+        };
+
         let mut inner = div()
             .flex()
             .flex_col()
-            .size_full()
+            .w(inner_width)
+            .h_full()
+            .flex_shrink_0()
             .pt(px(44.0)) // Clear native macOS traffic lights comfortably
             .px(if self.collapsed { px(12.0) } else { px(10.0) })
             .pb(px(12.0));
