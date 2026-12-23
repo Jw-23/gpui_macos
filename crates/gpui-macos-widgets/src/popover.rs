@@ -4,9 +4,10 @@ use gpui::{
     Anchor, AnyElement, App, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce,
     Styled, Window, anchored, deferred, div, px,
 };
+use gpui_macos_core::{AnimatedPresence, TransitionKind};
 use gpui_macos_theme::ActiveTheme;
 
-/// Floating popover panel anchored beneath a trigger element.
+/// Floating popover panel anchored beneath a trigger element with enter/exit animations.
 #[derive(IntoElement)]
 pub struct Popover {
     id: ElementId,
@@ -43,15 +44,15 @@ impl RenderOnce for Popover {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let colors = theme.colors;
-        let mut root = div().id(self.id).relative();
+        let motion = theme.motion;
+        let base_id = self.id;
+        let mut root = div().id(base_id.clone()).relative();
 
         if let Some(trigger) = self.trigger {
             root = root.child(trigger);
         }
 
-        if self.open
-            && let Some(content) = self.content
-        {
+        if let Some(content) = self.content {
             let panel = div()
                 .mt(px(6.0))
                 .p(px(14.0))
@@ -63,7 +64,16 @@ impl RenderOnce for Popover {
                 .shadow(theme.shadows.popover.clone())
                 .child(content);
 
-            root = root.child(deferred(anchored().anchor(Anchor::TopLeft).child(panel)).with_priority(30));
+            let presence_id = ElementId::Name(format!("{:?}-popover-presence", base_id).into());
+            let animated = AnimatedPresence::new(presence_id, self.open, panel)
+                .kind(TransitionKind::SlideDown)
+                .distance(6.0)
+                .enter_duration(motion.duration_normal)
+                .exit_duration(motion.duration_fast);
+
+            root = root.child(
+                deferred(anchored().anchor(Anchor::TopLeft).child(animated)).with_priority(30),
+            );
         }
 
         root

@@ -171,8 +171,9 @@ pub fn render(app: &GalleryApp, cx: &mut Context<GalleryApp>) -> impl IntoElemen
                                 .icon(SfSymbol::QuestionCircle)
                                 .tooltip("Hover hint tooltip · ⌘S"),
                         )
-                        .child(if app.show_toast {
+                        .child(
                             Toast::new("t-demo", "Saved Successfully")
+                                .open(app.show_toast)
                                 .variant(ToastVariant::Success)
                                 .message("All changes synced to workspace.")
                                 .on_dismiss(move |_, cx| {
@@ -180,11 +181,8 @@ pub fn render(app: &GalleryApp, cx: &mut Context<GalleryApp>) -> impl IntoElemen
                                         this.show_toast = false;
                                         cx.notify();
                                     });
-                                })
-                                .into_any_element()
-                        } else {
-                            div().into_any_element()
-                        }),
+                                }),
+                        ),
                 ),
         )
 }

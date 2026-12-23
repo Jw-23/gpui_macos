@@ -194,8 +194,8 @@ impl MacTime {
     /// Creates a time clamped to valid bounds.
     pub fn new(hour: u8, minute: u8) -> Self {
         Self {
-            hour: hour % 24,
-            minute: minute % 60,
+            hour: hour.min(23),
+            minute: minute.min(59),
         }
     }
 
@@ -245,5 +245,69 @@ mod tests {
         assert_eq!(MacTime::new(0, 5).format_12h(), "12:05 AM");
         assert_eq!(MacTime::new(14, 30).format_12h(), "2:30 PM");
         assert_eq!(MacTime::new(14, 30).format_24h(), "14:30");
+    }
+
+    #[test]
+    fn date_new_clamps_invalid_month_and_day() {
+        assert_eq!(MacDate::new(2026, 0, 10), MacDate::new(2026, 1, 10));
+        assert_eq!(MacDate::new(2026, 13, 10), MacDate::new(2026, 12, 10));
+        assert_eq!(MacDate::new(2026, 4, 0), MacDate::new(2026, 4, 1));
+        assert_eq!(MacDate::new(2026, 4, 31), MacDate::new(2026, 4, 30));
+        assert_eq!(MacDate::new(2024, 2, 30), MacDate::new(2024, 2, 29));
+        assert_eq!(MacDate::new(2026, 2, 29), MacDate::new(2026, 2, 28));
+    }
+
+    #[test]
+    fn days_in_month_all_months_and_invalid() {
+        let expected = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+        for (idx, days) in expected.iter().enumerate() {
+            assert_eq!(days_in_month(2026, (idx + 1) as u8), *days);
+        }
+        assert_eq!(days_in_month(2024, 2), 29);
+        assert_eq!(days_in_month(2000, 2), 29);
+        assert_eq!(days_in_month(1900, 2), 28);
+        assert_eq!(days_in_month(2026, 0), 30);
+        assert_eq!(days_in_month(2026, 13), 30);
+    }
+
+    #[test]
+    fn day_of_week_known_dates() {
+        // 2024-02-29 is Thursday (4)
+        assert_eq!(MacDate::new(2024, 2, 29).day_of_week(), 4);
+        // 2024-03-01 is Friday (5)
+        assert_eq!(MacDate::new(2024, 3, 1).day_of_week(), 5);
+        // 2026-01-01 is Thursday (4)
+        assert_eq!(MacDate::new(2026, 1, 1).day_of_week(), 4);
+        // 2026-12-31 is Thursday (4)
+        assert_eq!(MacDate::new(2026, 12, 31).day_of_week(), 4);
+    }
+
+    #[test]
+    fn month_names_valid_and_invalid() {
+        assert_eq!(month_name(1), "January");
+        assert_eq!(month_name(12), "December");
+        assert_eq!(month_name(0), "");
+        assert_eq!(month_name(13), "");
+        assert_eq!(short_month_name(1), "Jan");
+        assert_eq!(short_month_name(12), "Dec");
+        assert_eq!(short_month_name(0), "");
+        assert_eq!(short_month_name(13), "");
+    }
+
+    #[test]
+    fn date_format_pads_single_digits() {
+        let d = MacDate::new(2026, 1, 5);
+        assert_eq!(d.format_iso(), "2026-01-05");
+        assert_eq!(d.format_medium(), "Jan 5, 2026");
+    }
+
+    #[test]
+    fn time_12h_noon_midnight_and_bounds() {
+        assert_eq!(MacTime::new(0, 0).format_12h(), "12:00 AM");
+        assert_eq!(MacTime::new(11, 59).format_12h(), "11:59 AM");
+        assert_eq!(MacTime::new(12, 0).format_12h(), "12:00 PM");
+        assert_eq!(MacTime::new(12, 1).format_12h(), "12:01 PM");
+        assert_eq!(MacTime::new(23, 59).format_12h(), "11:59 PM");
+        assert_eq!(MacTime::new(25, 61), MacTime::new(23, 59));
     }
 }

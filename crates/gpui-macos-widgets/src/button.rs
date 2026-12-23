@@ -24,12 +24,66 @@ pub enum ButtonVariant {
     Destructive,
 }
 
-/// Ergonomic macOS-styled button supporting native SF Symbols and `ControlSize`.
+/// Geometric shape variant for [`Button`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ButtonShape {
+    /// Standard theme-driven rounded rectangle (default).
+    #[default]
+    RoundedRect,
+    /// Full-height pill / capsule shape (`radius = height / 2`).
+    Capsule,
+    /// Equal width and height circular button (`w = h = height`, `radius = height / 2`).
+    Circle,
+    /// Crisp small-radius rectangular button (`radius = 2px`).
+    Square,
+}
+
+/// Computes `(fixed_width, corner_radius, padding_x)` for a button's shape and size.
+///
+/// When `fixed_width` is `Some(w)`, the button renders as a square/circle of width `w`
+/// with zero horizontal padding.
+pub fn button_geometry(
+    shape: ButtonShape,
+    height: gpui::Pixels,
+    theme_radius: gpui::Pixels,
+    base_padding_x: gpui::Pixels,
+    is_icon_only: bool,
+) -> (Option<gpui::Pixels>, gpui::Pixels, gpui::Pixels) {
+    let half_h = height * 0.5;
+    match shape {
+        ButtonShape::RoundedRect => {
+            if is_icon_only {
+                (Some(height), theme_radius, px(0.0))
+            } else {
+                (None, theme_radius, base_padding_x)
+            }
+        }
+        ButtonShape::Capsule => {
+            if is_icon_only {
+                (Some(height), half_h, px(0.0))
+            } else {
+                (None, half_h, base_padding_x + px(2.0))
+            }
+        }
+        ButtonShape::Circle => (Some(height), half_h, px(0.0)),
+        ButtonShape::Square => {
+            let r = px(2.0);
+            if is_icon_only {
+                (Some(height), r, px(0.0))
+            } else {
+                (None, r, base_padding_x)
+            }
+        }
+    }
+}
+
+/// Ergonomic macOS-styled button supporting native SF Symbols, `ButtonShape`, and `ControlSize`.
 #[derive(IntoElement)]
 pub struct Button {
     id: ElementId,
     label: Option<SharedString>,
     variant: ButtonVariant,
+    shape: ButtonShape,
     size: ControlSize,
     icon: Option<SfSymbol>,
     trailing_icon: Option<SfSymbol>,
@@ -49,6 +103,7 @@ impl Button {
             id,
             label: Some(label),
             variant: ButtonVariant::Secondary,
+            shape: ButtonShape::RoundedRect,
             size: ControlSize::Regular,
             icon: None,
             trailing_icon: None,
@@ -86,6 +141,7 @@ impl Button {
             id: id.into(),
             label: None,
             variant: ButtonVariant::Borderless,
+            shape: ButtonShape::RoundedRect,
             size: ControlSize::Regular,
             icon: Some(symbol.into()),
             trailing_icon: None,
@@ -95,6 +151,13 @@ impl Button {
             selected: false,
             on_click: None,
         }
+    }
+
+    /// Creates a circular icon-only button using a native SF Symbol.
+    pub fn circle_icon(id: impl Into<ElementId>, symbol: impl Into<SfSymbol>) -> Self {
+        Self::icon_only(id, symbol)
+            .variant(ButtonVariant::Secondary)
+            .shape(ButtonShape::Circle)
     }
 
     /// Overrides the automatic element ID (useful when multiple buttons share a label).
@@ -107,6 +170,17 @@ impl Button {
     pub fn variant(mut self, variant: ButtonVariant) -> Self {
         self.variant = variant;
         self
+    }
+
+    /// Sets the geometric shape (rounded rectangle, capsule, circle, or square).
+    pub fn shape(mut self, shape: ButtonShape) -> Self {
+        self.shape = shape;
+        self
+    }
+
+    /// Shorthand for [`.shape(ButtonShape::Capsule)`](ButtonShape::Capsule).
+    pub fn pill(self) -> Self {
+        self.shape(ButtonShape::Capsule)
     }
 
     /// Displays a subtle keyboard shortcut glyph (e.g., `"⌘S"`).
@@ -233,6 +307,14 @@ impl RenderOnce for Button {
             ),
         };
 
+        let (fixed_w, radius, padding_x) = button_geometry(
+            self.shape,
+            metrics.height,
+            metrics.radius,
+            metrics.padding_x,
+            is_icon_only,
+        );
+
         let mut el = div()
             .id(self.id)
             .flex()
@@ -241,7 +323,7 @@ impl RenderOnce for Button {
             .justify_center()
             .h(metrics.height)
             .gap(metrics.gap)
-            .rounded(metrics.radius)
+            .rounded(radius)
             .bg(bg)
             .text_size(metrics.font_size)
             .text_color(fg)
@@ -250,10 +332,10 @@ impl RenderOnce for Button {
                 _ => FontWeight::NORMAL,
             });
 
-        if is_icon_only {
-            el = el.w(metrics.height);
+        if let Some(w) = fixed_w {
+            el = el.w(w);
         } else {
-            el = el.px(metrics.padding_x);
+            el = el.px(padding_x);
         }
 
         if border_color.a > 0.0 {
@@ -313,5 +395,71 @@ impl RenderOnce for Button {
         }
 
         el
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn button_geometry_for_all_shapes() {
+        let h = px(28.0);
+        let theme_r = px(7.0);
+        let pad_x = px(12.0);
+
+        // RoundedRect: labeled vs icon-only
+        assert_eq!(
+            button_geometry(ButtonShape::RoundedRect, h, theme_r, pad_x, false),
+            (None, theme_r, pad_x)
+        );
+        assert_eq!(
+            button_geometry(ButtonShape::RoundedRect, h, theme_r, pad_x, true),
+            (Some(h), theme_r, px(0.0))
+        );
+
+        // Capsule / Pill: half-height radius + slightly wider horizontal padding
+        assert_eq!(
+            button_geometry(ButtonShape::Capsule, h, theme_r, pad_x, false),
+            (None, px(14.0), px(14.0))
+        );
+        assert_eq!(
+            button_geometry(ButtonShape::Capsule, h, theme_r, pad_x, true),
+            (Some(h), px(14.0), px(0.0))
+        );
+
+        // Circle: always square with half-height radius and zero padding
+        assert_eq!(
+            button_geometry(ButtonShape::Circle, h, theme_r, pad_x, false),
+            (Some(h), px(14.0), px(0.0))
+        );
+        assert_eq!(
+            button_geometry(ButtonShape::Circle, h, theme_r, pad_x, true),
+            (Some(h), px(14.0), px(0.0))
+        );
+
+        // Square: crisp 2px corner radius
+        assert_eq!(
+            button_geometry(ButtonShape::Square, h, theme_r, pad_x, false),
+            (None, px(2.0), pad_x)
+        );
+        assert_eq!(
+            button_geometry(ButtonShape::Square, h, theme_r, pad_x, true),
+            (Some(h), px(2.0), px(0.0))
+        );
+    }
+
+    #[test]
+    fn button_shape_builders() {
+        assert_eq!(Button::new("Save").shape, ButtonShape::RoundedRect);
+        assert_eq!(Button::primary("Go").pill().shape, ButtonShape::Capsule);
+        assert_eq!(
+            Button::new("Grid").shape(ButtonShape::Square).shape,
+            ButtonShape::Square
+        );
+        let circle = Button::circle_icon("add", SfSymbol::Plus);
+        assert_eq!(circle.shape, ButtonShape::Circle);
+        assert_eq!(circle.variant, ButtonVariant::Secondary);
+        assert!(circle.label.is_none());
     }
 }

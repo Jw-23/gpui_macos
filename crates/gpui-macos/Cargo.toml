@@ -15,3 +15,7 @@ gpui-macos-platform.workspace = true
 gpui-macos-symbols.workspace = true
 gpui-macos-core.workspace = true
 gpui-macos-widgets.workspace = true
+
+[[bench]]
+name = "perf"
+harness = false

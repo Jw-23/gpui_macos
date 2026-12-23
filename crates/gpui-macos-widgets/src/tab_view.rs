@@ -6,6 +6,7 @@ use gpui::{
     AnyElement, App, ClickEvent, ElementId, FontWeight, InteractiveElement, IntoElement,
     ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
 };
+use gpui_macos_core::{PageTransition, TransitionKind};
 use gpui_macos_symbols::{Icon, SfSymbol, SymbolWeight};
 use gpui_macos_theme::ActiveTheme;
 
@@ -510,7 +511,14 @@ impl RenderOnce for TabView {
 
         let mut wrapper = div().flex().flex_col().w_full().child(bar);
         if let Some(content) = self.content {
-            wrapper = wrapper.child(content);
+            let page_id =
+                ElementId::Name(format!("{:?}-tab-content-{}", base_id, self.selected).into());
+            wrapper = wrapper.child(
+                PageTransition::new(page_id, content)
+                    .kind(TransitionKind::SlideUp)
+                    .distance(6.0)
+                    .duration(theme.motion.duration_normal),
+            );
         }
         wrapper
     }

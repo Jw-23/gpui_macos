@@ -61,8 +61,11 @@ impl Stepper {
 }
 
 /// Computes the next stepper value clamped to `[min, max]`.
+///
+/// If `min > max`, the bounds are ordered so clamping never panics.
 pub fn clamp_step(value: i32, delta: i32, min: i32, max: i32) -> i32 {
-    value.saturating_add(delta).clamp(min, max)
+    let (lo, hi) = if min <= max { (min, max) } else { (max, min) };
+    value.saturating_add(delta).clamp(lo, hi)
 }
 
 impl RenderOnce for Stepper {
@@ -181,5 +184,21 @@ mod tests {
         assert_eq!(clamp_step(5, 3, 0, 10), 8);
         assert_eq!(clamp_step(9, 5, 0, 10), 10);
         assert_eq!(clamp_step(2, -5, 0, 10), 0);
+    }
+
+    #[test]
+    fn stepper_saturates_on_overflow_and_underflow() {
+        assert_eq!(clamp_step(i32::MAX, 10, 0, i32::MAX), i32::MAX);
+        assert_eq!(clamp_step(i32::MIN, -10, i32::MIN, 0), i32::MIN);
+        assert_eq!(clamp_step(5, 0, 0, 10), 5);
+        assert_eq!(clamp_step(-5, 1, 0, 10), 0);
+        assert_eq!(clamp_step(15, -1, 0, 10), 10);
+    }
+
+    #[test]
+    fn stepper_handles_inverted_bounds() {
+        assert_eq!(clamp_step(5, 3, 10, 0), 8);
+        assert_eq!(clamp_step(9, 5, 10, 0), 10);
+        assert_eq!(clamp_step(2, -5, 10, 0), 0);
     }
 }

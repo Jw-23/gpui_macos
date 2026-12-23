@@ -101,6 +101,16 @@ impl Menu {
         self.entries.push(MenuEntry::Separator);
         self
     }
+
+    /// Returns the number of entries (items and separators) in the menu.
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// Returns `true` if the menu has no entries.
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
 }
 
 impl Default for Menu {
@@ -189,5 +199,105 @@ impl RenderOnce for Menu {
         }
 
         panel
+    }
+}
+
+/// Right-click context menu wrapper around a trigger element and a [`Menu`].
+#[derive(IntoElement)]
+pub struct ContextMenu {
+    id: ElementId,
+    trigger: gpui::AnyElement,
+    menu: Menu,
+    open: bool,
+    on_open_change: Option<Box<dyn Fn(&bool, &mut Window, &mut App) + 'static>>,
+}
+
+impl ContextMenu {
+    /// Creates a context menu wrapping `trigger` with the provided `menu`.
+    pub fn new(id: impl Into<ElementId>, trigger: impl IntoElement, menu: Menu) -> Self {
+        Self {
+            id: id.into(),
+            trigger: trigger.into_any_element(),
+            menu,
+            open: false,
+            on_open_change: None,
+        }
+    }
+
+    /// Controls whether the context menu is currently visible.
+    pub fn open(mut self, open: bool) -> Self {
+        self.open = open;
+        self
+    }
+
+    /// Called when the context menu is requested to open (right-click) or close.
+    pub fn on_open_change(
+        mut self,
+        handler: impl Fn(&bool, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_open_change = Some(Box::new(handler));
+        self
+    }
+}
+
+impl RenderOnce for ContextMenu {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let motion = cx.theme().motion;
+        let base_id = self.id;
+        let mut root = div().id(base_id.clone()).relative().child(self.trigger);
+
+        if let Some(handler) = self.on_open_change {
+            let next = !self.open;
+            root = root.on_mouse_down(gpui::MouseButton::Right, move |_, window, cx| {
+                handler(&next, window, cx);
+            });
+        }
+
+        let presence_id = ElementId::Name(format!("{:?}-ctx-presence", base_id).into());
+        let animated = gpui_macos_core::AnimatedPresence::new(presence_id, self.open, self.menu)
+            .kind(gpui_macos_core::TransitionKind::SlideDown)
+            .distance(4.0)
+            .enter_duration(motion.duration_fast)
+            .exit_duration(motion.duration_fast);
+
+        root = root.child(
+            div()
+                .absolute()
+                .top_full()
+                .left_0()
+                .mt(px(4.0))
+                .child(animated),
+        );
+
+        root
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn menu_tracks_entry_count() {
+        let empty = Menu::new();
+        assert!(empty.is_empty());
+        assert_eq!(empty.len(), 0);
+
+        let menu = Menu::new()
+            .item(MenuItem::new("copy", "Copy").shortcut("⌘C"))
+            .separator()
+            .item(MenuItem::new("delete", "Delete").destructive(true));
+        assert!(!menu.is_empty());
+        assert_eq!(menu.len(), 3);
+    }
+
+    #[test]
+    fn context_menu_defaults_closed() {
+        let cm = ContextMenu::new("ctx", div(), Menu::new());
+        assert!(!cm.open);
+        assert!(cm.on_open_change.is_none());
+
+        let opened = cm.open(true);
+        assert!(opened.open);
     }
 }

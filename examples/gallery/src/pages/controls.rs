@@ -186,7 +186,7 @@ pub fn render(app: &GalleryApp, cx: &mut Context<GalleryApp>) -> impl IntoElemen
                                     },
                                 ),
                             ))
-                            .child(div().w(px(120.0)).child(ProgressBar::new(app.slider_value)))
+                            .child(div().w(px(120.0)).child(ProgressBar::new("prg-ctrl", app.slider_value)))
                             .child(Spinner::new()),
                     ),
                 )

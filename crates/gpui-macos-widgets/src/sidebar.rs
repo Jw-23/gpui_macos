@@ -1,8 +1,9 @@
 //! Finder/Mail-style translucent macOS [`Sidebar`], [`SidebarSection`], and [`SidebarItem`].
 
 use gpui::{
-    AnyElement, App, ClickEvent, ElementId, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
+    AnimationExt, AnyElement, App, ClickEvent, ElementId, FontWeight, InteractiveElement,
+    IntoElement, ParentElement, RenderOnce, SharedString, SpringAnimation,
+    StatefulInteractiveElement, Styled, Window, div, px,
 };
 use gpui_macos_symbols::{Icon, SfSymbol, SymbolWeight};
 use gpui_macos_theme::ActiveTheme;
@@ -271,6 +272,7 @@ impl RenderOnce for SidebarSection {
 /// Translucent left sidebar panel with macOS traffic-light safe-area spacing.
 #[derive(IntoElement)]
 pub struct Sidebar {
+    id: ElementId,
     width: gpui::Pixels,
     collapsed: bool,
     header: Option<AnyElement>,
@@ -282,12 +284,19 @@ impl Sidebar {
     /// Creates a sidebar with standard 220pt width.
     pub fn new() -> Self {
         Self {
+            id: ElementId::Name("macos-sidebar".into()),
             width: px(220.0),
             collapsed: false,
             header: None,
             footer: None,
             sections: Vec::new(),
         }
+    }
+
+    /// Sets a custom element ID for independent collapse spring state.
+    pub fn id(mut self, id: impl Into<ElementId>) -> Self {
+        self.id = id.into();
+        self
     }
 
     /// Sets a custom expanded width.
@@ -329,36 +338,38 @@ impl Default for Sidebar {
 
 impl RenderOnce for Sidebar {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let colors = cx.theme().colors;
-        let width = if self.collapsed { px(54.0) } else { self.width };
+        let theme = cx.theme();
+        let colors = theme.colors;
+        let spring_cfg = theme.motion.spring_gentle;
+        let target_width = if self.collapsed {
+            54.0_f32
+        } else {
+            f32::from(self.width)
+        };
+        let spring_id = ElementId::Name(format!("{:?}-width-spring", self.id).into());
 
-        let mut panel = div()
+        let mut inner = div()
             .flex()
             .flex_col()
-            .w(width)
-            .h_full()
+            .size_full()
             .pt(px(40.0)) // Clear native macOS traffic lights
             .px(if self.collapsed { px(6.0) } else { px(10.0) })
-            .pb(px(12.0))
-            .bg(colors.sidebar_bg)
-            .border_r_1()
-            .border_color(colors.separator)
-            .flex_shrink_0();
+            .pb(px(12.0));
 
         if let Some(header) = self.header
             && !self.collapsed
         {
-            panel = panel.child(div().pb(px(8.0)).child(header));
+            inner = inner.child(div().pb(px(8.0)).child(header));
         }
 
         let mut scroll_body = div().flex().flex_col().flex_1().min_h_0();
         for section in self.sections {
             scroll_body = scroll_body.child(section);
         }
-        panel = panel.child(scroll_body);
+        inner = inner.child(scroll_body);
 
         if let Some(footer) = self.footer {
-            panel = panel.child(
+            inner = inner.child(
                 div()
                     .pt(px(8.0))
                     .border_t_1()
@@ -367,6 +378,19 @@ impl RenderOnce for Sidebar {
             );
         }
 
-        panel
+        div()
+            .id(self.id)
+            .h_full()
+            .bg(colors.sidebar_bg)
+            .border_r_1()
+            .border_color(colors.separator)
+            .overflow_hidden()
+            .flex_shrink_0()
+            .child(inner)
+            .with_spring(
+                spring_id,
+                SpringAnimation::new(spring_cfg).to(target_width),
+                |el, w| el.w(px(w.max(40.0))),
+            )
     }
 }

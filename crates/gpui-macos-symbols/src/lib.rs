@@ -5,9 +5,11 @@
 //! rendering modes (`Monochrome`, `Hierarchical`, `Palette`, `Multicolor`), and `variable_value`.
 
 mod cache;
+mod fallback_svg;
 mod icon;
 mod symbol;
 
 pub use cache::{SymbolCache, clear_symbol_cache};
+pub use fallback_svg::{fallback_svg, fallback_svg_body};
 pub use icon::{Icon, SymbolRenderingMode, SymbolScale, SymbolWeight};
 pub use symbol::SfSymbol;

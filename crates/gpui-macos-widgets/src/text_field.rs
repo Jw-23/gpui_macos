@@ -675,4 +675,30 @@ mod tests {
         assert_eq!(prev_char_boundary(s, 5), 2);
         assert_eq!(next_char_boundary(s, 2), 5);
     }
+
+    #[test]
+    fn utf8_char_boundaries_edge_cases() {
+        assert_eq!(prev_char_boundary("", 0), 0);
+        assert_eq!(prev_char_boundary("", 5), 0);
+        assert_eq!(next_char_boundary("", 0), 0);
+        assert_eq!(next_char_boundary("", 5), 0);
+
+        let emoji = "a🎉b";
+        // 'a' = 0..1, '🎉' = 1..5, 'b' = 5..6
+        assert_eq!(prev_char_boundary(emoji, 0), 0);
+        assert_eq!(next_char_boundary(emoji, 0), 1);
+        assert_eq!(next_char_boundary(emoji, 1), 5);
+        assert_eq!(prev_char_boundary(emoji, 5), 1);
+        assert_eq!(next_char_boundary(emoji, 6), 6);
+        assert_eq!(next_char_boundary(emoji, 99), 6);
+        // Mid-codepoint offsets still land on valid char boundaries
+        assert_eq!(prev_char_boundary(emoji, 3), 1);
+        assert_eq!(next_char_boundary(emoji, 3), 5);
+
+        let cjk = "你好";
+        assert_eq!(prev_char_boundary(cjk, cjk.len()), 3);
+        assert_eq!(prev_char_boundary(cjk, 3), 0);
+        assert_eq!(next_char_boundary(cjk, 0), 3);
+        assert_eq!(next_char_boundary(cjk, 3), 6);
+    }
 }

@@ -185,7 +185,16 @@ impl Render for GalleryApp {
                             .flex_1()
                             .overflow_y_scroll()
                             .p(px(24.0))
-                            .child(div().max_w(px(900.0)).child(page_content)),
+                            .child(
+                                div().max_w(px(900.0)).child(
+                                    PageTransition::new(
+                                        format!("gallery-page-{:?}", self.page),
+                                        page_content,
+                                    )
+                                    .kind(TransitionKind::SlideUp)
+                                    .distance(8.0),
+                                ),
+                            ),
                     )
                     .child(
                         StatusBar::new("gpui-macos · 8 organized gallery pages")
@@ -193,11 +202,12 @@ impl Render for GalleryApp {
                     ),
             );
 
-        if self.show_sheet {
+        {
             let e1 = e.clone();
             let e2 = e.clone();
             root = root.child(
                 Sheet::new("sheet-demo", "Export Workspace")
+                    .open(self.show_sheet)
                     .on_dismiss(move |_, cx| {
                         let _ = e1.update(cx, |this, cx| {
                             this.show_sheet = false;
@@ -219,11 +229,12 @@ impl Render for GalleryApp {
             );
         }
 
-        if self.show_alert {
+        {
             let e1 = e.clone();
             let e2 = e.clone();
             root = root.child(
                 AlertDialog::new("alert-demo", "Delete Selected Item?")
+                    .open(self.show_alert)
                     .icon(SfSymbol::WarningFill)
                     .message("This action cannot be undone.")
                     .cancel_action("Cancel", move |_, cx| {
@@ -241,12 +252,13 @@ impl Render for GalleryApp {
             );
         }
 
-        if self.show_palette {
+        {
             let e1 = e.clone();
             let e2 = e.clone();
             let e3 = e.clone();
             root = root.child(
                 CommandPalette::new("cp-demo")
+                    .open(self.show_palette)
                     .on_dismiss(move |_, cx| {
                         let _ = e1.update(cx, |this, cx| {
                             this.show_palette = false;

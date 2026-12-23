@@ -320,5 +320,33 @@ mod tests {
         let tinted = ThemeColors::light(AccentColor::Blue, true);
         assert!(tinted.sidebar_bg.a > clear.sidebar_bg.a);
         assert!(tinted.toolbar_bg.a > clear.toolbar_bg.a);
+
+        let dark_clear = ThemeColors::dark(AccentColor::Blue, false);
+        let dark_tinted = ThemeColors::dark(AccentColor::Blue, true);
+        assert!(dark_tinted.sidebar_bg.a > dark_clear.sidebar_bg.a);
+        assert!(dark_tinted.toolbar_bg.a > dark_clear.toolbar_bg.a);
+    }
+
+    #[test]
+    fn accent_hover_and_active_stay_in_unit_range() {
+        for accent in AccentColor::ALL {
+            assert!(!accent.label().is_empty());
+            for is_dark in [false, true] {
+                let hover = accent.hover(is_dark);
+                let active = accent.active(is_dark);
+                assert!((0.0..=1.0).contains(&hover.l));
+                assert!((0.0..=1.0).contains(&active.l));
+                assert_eq!(hover.a, 1.0);
+                assert_eq!(active.a, 1.0);
+            }
+        }
+    }
+
+    #[test]
+    fn on_accent_uses_dark_text_for_yellow() {
+        let yellow_fg = AccentColor::Yellow.on_accent(false);
+        let blue_fg = AccentColor::Blue.on_accent(false);
+        assert!(yellow_fg.l < 0.25);
+        assert!(blue_fg.l > 0.9);
     }
 }

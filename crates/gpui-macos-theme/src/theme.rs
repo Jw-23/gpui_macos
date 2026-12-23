@@ -4,6 +4,7 @@ use gpui::{App, BorrowAppContext, Global};
 
 use crate::colors::{AccentColor, ThemeColors};
 use crate::metrics::{ControlMetrics, ControlSize, ThemeRadii, ThemeShadows, ThemeSpacing, ThemeTypography};
+use crate::motion::ThemeMotion;
 
 /// Visual era preset for macOS chrome and control geometry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -70,6 +71,8 @@ pub struct MacTheme {
     pub typography: ThemeTypography,
     /// Elevation shadows.
     pub shadows: ThemeShadows,
+    /// Motion durations and spring parameters.
+    pub motion: ThemeMotion,
 }
 
 impl Global for MacTheme {}
@@ -110,6 +113,7 @@ impl MacTheme {
             radii: ThemeRadii::for_preset(preset),
             typography: ThemeTypography::default(),
             shadows: ThemeShadows::for_appearance(is_dark),
+            motion: ThemeMotion::default(),
         }
     }
 

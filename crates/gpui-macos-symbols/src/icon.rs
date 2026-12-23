@@ -301,11 +301,16 @@ impl RenderOnce for Icon {
                 .object_fit(ObjectFit::Contain)
                 .flex_shrink_0()
         } else {
-            // Non-macOS or missing symbol fallback: subtle placeholder dot so layout never shifts.
+            // Non-macOS or missing symbol fallback: render crisp SVG mapped from SfSymbol.
             let _ = self.id;
-            img(ImageSource::from(gpui::SharedUri::from("")))
+            let [r, g, b, _] = encode_rgba(hsla_to_rgba(primary));
+            let hex = format!("#{r:02x}{g:02x}{b:02x}");
+            let svg = crate::fallback_svg::fallback_svg(&self.symbol).replace("currentColor", &hex);
+            let encoded = svg.replace('#', "%23").replace('"', "'");
+            let uri = format!("data:image/svg+xml;utf8,{encoded}");
+            img(ImageSource::from(gpui::SharedUri::from(uri)))
                 .size(container_size)
-                .opacity(0.0)
+                .object_fit(ObjectFit::Contain)
                 .flex_shrink_0()
         }
     }

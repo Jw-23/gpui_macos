@@ -6,8 +6,10 @@
 
 mod colors;
 mod metrics;
+mod motion;
 mod theme;
 
 pub use colors::{AccentColor, ThemeColors};
 pub use metrics::{ControlMetrics, ControlSize, ThemeRadii, ThemeShadows, ThemeSpacing, ThemeTypography};
+pub use motion::ThemeMotion;
 pub use theme::{ActiveTheme, AppearanceMode, GlassMode, MacTheme, ThemePreset};

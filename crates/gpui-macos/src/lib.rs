@@ -43,28 +43,30 @@ pub mod prelude {
         StatefulInteractiveElement, Styled, TaskExt,
     };
     pub use gpui_macos_core::{
-        Backdrop, CallbackExt, Disableable, Iconable, MacDate, MacTime, Selectable, Sizable,
-        Tooltipable, focus_ring, hstack, spacer, vstack,
+        AnimatedPresence, Backdrop, CallbackExt, Disableable, Iconable, MacDate, MacTime,
+        PageTransition, PresencePhase, PresenceTracker, Selectable, Sizable, Tooltipable,
+        TransitionKind, focus_ring, hstack, lerp_clamped, lerp_f32, lerp_hsla, spacer,
+        transition_metrics, vstack,
     };
     pub use gpui_macos_symbols::{
         Icon, SfSymbol, SymbolRenderingMode, SymbolScale, SymbolWeight,
     };
     pub use gpui_macos_theme::{
         AccentColor, ActiveTheme, AppearanceMode, ControlMetrics, ControlSize, GlassMode, MacTheme,
-        ThemeColors, ThemePreset,
+        ThemeColors, ThemeMotion, ThemePreset,
     };
     pub use gpui_macos_widgets::{
         AlertDialog, Avatar, Badge, BadgeVariant, Banner, Breadcrumb, BreadcrumbItem, Button,
-        ButtonVariant, Card, Checkbox, CheckboxState, ColorPicker, ComboBox, CommandItem,
-        CommandPalette, DatePicker, DatePickerMode, DisclosureGroup, Divider, EmptyState,
-        FilePicker, FormRow, FormSection, InspectorPanel, KeyCap, KeyValueRow, List, ListItem,
-        Menu, MenuEntry, MenuItem, MenuSeparator, PasswordField, PopUpButton, Popover,
-        PopupWindowOptions, ProgressBar, RadioButton, SearchField, SegmentedControl, Sheet,
-        Sidebar, SidebarItem, SidebarSection, Slider, SortDirection, Spinner, SplitAxis, SplitView,
-        StatusBar, Stepper, TabItem, TabStyle, TabView, TableColumn, TableView, TextArea,
-        TextField, TextInputState, TimePicker, Titlebar, Toast, ToastVariant, Toggle, TokenField,
-        Tooltip,
-        TreeNode, TreeView, open_popup_window, prompt_open_file, prompt_open_folder,
-        prompt_save_file,
+        ButtonShape, ButtonVariant, Card, Checkbox, CheckboxState, ColorPicker, ComboBox,
+        CommandItem,
+        CommandPalette, ContextMenu, DatePicker, DatePickerMode, DisclosureGroup, Divider,
+        EmptyState, ErrorState, FilePicker, FormRow, FormSection, InspectorPanel, KeyCap,
+        KeyValueRow, List, ListItem, Menu, MenuEntry, MenuItem, MenuSeparator, PasswordField,
+        PopUpButton, Popover, PopupWindowOptions, ProgressBar, RadioButton, SearchField,
+        SegmentedControl, Sheet, Sidebar, SidebarItem, SidebarSection, Skeleton, Slider,
+        SortDirection, Spinner, SplitAxis, SplitView, StatusBar, Stepper, TabItem, TabStyle,
+        TabView, TableColumn, TableView, TextArea, TextField, TextInputState, TimePicker, Titlebar,
+        Toast, ToastMessage, ToastQueue, ToastVariant, Toggle, TokenField, Tooltip, TreeNode,
+        TreeView, open_popup_window, prompt_open_file, prompt_open_folder, prompt_save_file,
     };
 }

@@ -31,11 +31,12 @@ mod table;
 mod text_field;
 mod titlebar;
 mod toggle;
+mod toast_queue;
 mod token_field;
 
 pub use badge::{Badge, BadgeVariant, Divider};
 pub use breadcrumb::{Breadcrumb, BreadcrumbItem};
-pub use button::{Button, ButtonVariant};
+pub use button::{Button, ButtonShape, ButtonVariant, button_geometry};
 pub use card::{Card, EmptyState, StatusBar};
 pub use checkbox::{Checkbox, CheckboxState, RadioButton};
 pub use color_picker::ColorPicker;
@@ -43,12 +44,15 @@ pub use command_palette::{CommandItem, CommandPalette};
 pub use date_picker::{DatePicker, DatePickerMode, TimePicker};
 pub use dialog::{AlertDialog, Sheet};
 pub use disclosure::DisclosureGroup;
-pub use feedback::{Banner, Spinner, Toast, ToastVariant, Tooltip};
+pub use feedback::{
+    Banner, ErrorState, Skeleton, Spinner, Toast, ToastVariant, Tooltip, spinner_svg_markup,
+};
 pub use file_picker::{FilePicker, prompt_open_file, prompt_open_folder, prompt_save_file};
 pub use form::{FormRow, FormSection};
 pub use inspector::{InspectorPanel, KeyValueRow};
 pub use list::{List, ListItem, TreeNode, TreeView};
-pub use menu::{Menu, MenuEntry, MenuItem, MenuSeparator};
+pub use menu::{ContextMenu, Menu, MenuEntry, MenuItem, MenuSeparator};
+pub use toast_queue::{ToastMessage, ToastQueue};
 pub use meta::{Avatar, KeyCap};
 pub use popover::Popover;
 pub use popup_window::{PopupWindowOptions, open_popup_window};
@@ -63,5 +67,5 @@ pub use tab_view::{TabItem, TabStyle, TabView};
 pub use table::{SortDirection, TableColumn, TableView};
 pub use text_field::{PasswordField, SearchField, TextArea, TextField, TextInputState};
 pub use titlebar::Titlebar;
-pub use toggle::Toggle;
+pub use toggle::{Toggle, toggle_metrics, toggle_travel};
 pub use token_field::TokenField;

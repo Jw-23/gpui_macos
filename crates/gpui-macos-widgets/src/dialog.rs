@@ -1,19 +1,78 @@
-//! Modal macOS [`Sheet`] and [`AlertDialog`] overlays.
+//! Modal macOS [`Sheet`] and [`AlertDialog`] overlays with enter/exit animations.
+
+use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, ClickEvent, ElementId, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
+    ParentElement, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    ease_in_out, ease_out_quint, px,
 };
-use gpui_macos_core::Backdrop;
+use gpui_macos_core::{Backdrop, PresencePhase, PresenceTracker, TransitionKind, transition_metrics};
 use gpui_macos_symbols::{Icon, SfSymbol, SymbolWeight};
 use gpui_macos_theme::ActiveTheme;
 
 type VoidHandler = Box<dyn Fn(&mut Window, &mut App) + 'static>;
 
-/// Centered modal macOS sheet overlay with dimmed backdrop.
+/// Helper computing modal presence `(mounted, opacity, card_offset_px)` and scheduling frames.
+pub(crate) fn step_modal_presence(
+    id: &ElementId,
+    open: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> (bool, f32, f32) {
+    let motion = cx.theme().motion;
+    let reduce = cx.reduce_motion();
+    let enter_dur = if reduce {
+        Duration::ZERO
+    } else {
+        motion.duration_page
+    };
+    let exit_dur = if reduce {
+        Duration::ZERO
+    } else {
+        motion.duration_exit
+    };
+
+    let now = Instant::now();
+    let state = window.use_keyed_state(
+        ElementId::Name(format!("{:?}-modal-presence", id).into()),
+        cx,
+        |_, _| PresenceTracker::new(open, now),
+    );
+
+    let (mounted, animating, phase, raw_progress) = state.update(cx, |tracker, _| {
+        tracker.sync(open, now, enter_dur, exit_dur);
+        (
+            tracker.is_mounted(),
+            tracker.is_animating(),
+            tracker.phase(),
+            tracker.progress(),
+        )
+    });
+
+    if !mounted {
+        return (false, 0.0, 0.0);
+    }
+
+    if animating {
+        window.request_animation_frame();
+    }
+
+    let eased = match phase {
+        PresencePhase::Entering => ease_out_quint()(raw_progress),
+        PresencePhase::Exiting => ease_in_out(raw_progress),
+        PresencePhase::Visible => 1.0,
+        PresencePhase::Hidden => 0.0,
+    };
+    let (opacity, offset) = transition_metrics(TransitionKind::SlideUp, eased, 16.0);
+    (true, opacity, offset)
+}
+
+/// Centered modal macOS sheet overlay with dimmed backdrop and enter/exit animations.
 #[derive(IntoElement)]
 pub struct Sheet {
     id: ElementId,
+    open: bool,
     title: SharedString,
     content: Option<AnyElement>,
     footer: Option<AnyElement>,
@@ -21,15 +80,23 @@ pub struct Sheet {
 }
 
 impl Sheet {
-    /// Creates a new modal sheet.
+    /// Creates a new modal sheet (visible by default; pass [`.open(...)`](Self::open) to animate
+    /// both enter and exit).
     pub fn new(id: impl Into<ElementId>, title: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
+            open: true,
             title: title.into(),
             content: None,
             footer: None,
             on_dismiss: None,
         }
+    }
+
+    /// Controls visibility with enter/exit animation.
+    pub fn open(mut self, open: bool) -> Self {
+        self.open = open;
+        self
     }
 
     /// Sets the body content of the sheet.
@@ -52,7 +119,12 @@ impl Sheet {
 }
 
 impl RenderOnce for Sheet {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let (mounted, opacity, offset_y) = step_modal_presence(&self.id, self.open, window, cx);
+        if !mounted {
+            return div().into_any_element();
+        }
+
         let theme = cx.theme();
         let colors = theme.colors;
 
@@ -66,6 +138,8 @@ impl RenderOnce for Sheet {
             .flex()
             .flex_col()
             .w(px(440.0))
+            .mt(px(offset_y))
+            .opacity(opacity)
             .rounded(theme.radii.sheet)
             .bg(colors.popup_bg)
             .border_1()
@@ -110,8 +184,9 @@ impl RenderOnce for Sheet {
             .flex()
             .items_center()
             .justify_center()
-            .child(backdrop)
+            .child(div().absolute().inset_0().opacity(opacity).child(backdrop))
             .child(card)
+            .into_any_element()
     }
 }
 
@@ -119,6 +194,7 @@ impl RenderOnce for Sheet {
 #[derive(IntoElement)]
 pub struct AlertDialog {
     id: ElementId,
+    open: bool,
     icon: SfSymbol,
     title: SharedString,
     message: SharedString,
@@ -130,10 +206,12 @@ pub struct AlertDialog {
 }
 
 impl AlertDialog {
-    /// Creates a new alert dialog.
+    /// Creates a new alert dialog (visible by default; pass [`.open(...)`](Self::open) to animate
+    /// both enter and exit).
     pub fn new(id: impl Into<ElementId>, title: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
+            open: true,
             icon: SfSymbol::WarningFill,
             title: title.into(),
             message: SharedString::default(),
@@ -143,6 +221,12 @@ impl AlertDialog {
             on_cancel: None,
             on_confirm: None,
         }
+    }
+
+    /// Controls visibility with enter/exit animation.
+    pub fn open(mut self, open: bool) -> Self {
+        self.open = open;
+        self
     }
 
     /// Sets the alert SF Symbol icon.
@@ -194,7 +278,12 @@ impl AlertDialog {
 }
 
 impl RenderOnce for AlertDialog {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let (mounted, opacity, offset_y) = step_modal_presence(&self.id, self.open, window, cx);
+        if !mounted {
+            return div().into_any_element();
+        }
+
         let theme = cx.theme();
         let colors = theme.colors;
         let icon_color = if self.destructive {
@@ -260,6 +349,8 @@ impl RenderOnce for AlertDialog {
             .items_center()
             .gap(px(10.0))
             .w(px(290.0))
+            .mt(px(offset_y))
+            .opacity(opacity)
             .p(px(20.0))
             .rounded(theme.radii.sheet)
             .bg(colors.popup_bg)
@@ -302,7 +393,30 @@ impl RenderOnce for AlertDialog {
             .flex()
             .items_center()
             .justify_center()
-            .child(Backdrop::new("alert-backdrop"))
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .opacity(opacity)
+                    .child(Backdrop::new("alert-backdrop")),
+            )
             .child(card)
+            .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sheet_and_alert_open_builder() {
+        let s = Sheet::new("s1", "Export");
+        assert!(s.open);
+        assert!(!s.open(false).open);
+
+        let a = AlertDialog::new("a1", "Delete?");
+        assert!(a.open);
+        assert!(!a.open(false).open);
     }
 }

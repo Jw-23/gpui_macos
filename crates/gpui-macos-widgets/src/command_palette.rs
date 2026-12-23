@@ -50,24 +50,33 @@ impl CommandItem {
     }
 }
 
-/// Centered Spotlight-style command palette overlay.
+/// Centered Spotlight-style command palette overlay with enter/exit animations.
 #[derive(IntoElement)]
 pub struct CommandPalette {
     id: ElementId,
+    open: bool,
     placeholder: SharedString,
     items: Vec<CommandItem>,
     on_dismiss: Option<VoidHandler>,
 }
 
 impl CommandPalette {
-    /// Creates a command palette.
+    /// Creates a command palette (visible by default; pass [`.open(...)`](Self::open) to animate
+    /// both enter and exit).
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
+            open: true,
             placeholder: "Type a command or search…".into(),
             items: Vec::new(),
             on_dismiss: None,
         }
+    }
+
+    /// Controls visibility with enter/exit animation.
+    pub fn open(mut self, open: bool) -> Self {
+        self.open = open;
+        self
     }
 
     /// Sets search input placeholder text.
@@ -90,7 +99,13 @@ impl CommandPalette {
 }
 
 impl RenderOnce for CommandPalette {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let (mounted, opacity, offset_y) =
+            crate::dialog::step_modal_presence(&self.id, self.open, window, cx);
+        if !mounted {
+            return div().into_any_element();
+        }
+
         let theme = cx.theme();
         let colors = theme.colors;
 
@@ -171,6 +186,8 @@ impl RenderOnce for CommandPalette {
             .flex()
             .flex_col()
             .w(px(500.0))
+            .mt(px(offset_y))
+            .opacity(opacity)
             .rounded(theme.radii.sheet)
             .bg(colors.popup_bg)
             .border_1()
@@ -187,7 +204,20 @@ impl RenderOnce for CommandPalette {
             .items_start()
             .justify_center()
             .pt(px(110.0))
-            .child(backdrop)
+            .child(div().absolute().inset_0().opacity(opacity).child(backdrop))
             .child(panel)
+            .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn command_palette_open_builder() {
+        let cp = CommandPalette::new("cp1");
+        assert!(cp.open);
+        assert!(!cp.open(false).open);
     }
 }
